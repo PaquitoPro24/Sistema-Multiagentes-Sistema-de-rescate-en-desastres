@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Misión de rescate</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Lona azul: el terreno sin explorar es el propio fondo de la página. */
+:root {
+  color-scheme: dark;
+  --tarp: #1b5cab; --tarp-line: #3a76c0; --on-tarp: #fff; --on-tarp-soft: #d3e2f5;
+  --ground: #dde2e4; --ink: #14202b; --rubble: #69747b; --rubble-top: #939da3;
+  --victim: #ff5a1f; --base: #ffd23f; --idle: #b9c2c7;
+  --title: "Barlow Semi Condensed", "Arial Narrow", sans-serif;
+  --text: Barlow, "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root { --tarp: #123f78; --tarp-line: #2a5a97; --ground: #c5ccd0; } }
+:root[data-theme="light"] { --tarp: #1b5cab; --tarp-line: #3a76c0; --ground: #dde2e4; }
+:root[data-theme="dark"] { --tarp: #123f78; --tarp-line: #2a5a97; --ground: #c5ccd0; }
+
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--tarp); color: var(--on-tarp); font: 16px/1.5 var(--text); }
+main {
+  display: grid; gap: 20px 40px; max-width: 1240px; margin: 0 auto; padding: 24px 16px;
+  grid-template: "head" "map" "time" "team" / minmax(0, 1fr);
+}
+@media (min-width: 900px) {
+  main {
+    padding: 28px 32px; align-content: center; min-height: 100vh;
+    grid-template: "map head" auto "map team" 1fr "time time" auto / minmax(0, 1fr) 340px;
+  }
+}
+header { grid-area: head; }
+h1 { font: 700 clamp(32px, 5vw, 46px)/1.05 var(--title); margin: 0 0 12px; text-wrap: balance; }
+header p { margin: 0; color: var(--on-tarp-soft); max-width: 60ch; }
+
+.map { grid-area: map; margin: 0; }
+.map canvas { display: block; margin: 0 auto; }
+.key { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; margin-top: 10px; font-size: 14px; color: var(--on-tarp-soft); }
+.key span { display: flex; align-items: center; gap: 7px; }
+.key i { width: 13px; height: 13px; }
+.key .unseen { border: 1.5px solid var(--on-tarp-soft); }
+.key .rubble { background: var(--rubble-top); }
+.key .victim { background: var(--victim); border-radius: 50%; }
+.key .saved { background: var(--ink); border: 1.5px solid #fff; border-radius: 50%; }
+.key .base { background: var(--base); border-radius: 50%; }
+
+ul { grid-area: team; list-style: none; margin: 0; padding: 0; align-self: start; }
+@media (min-width: 900px) { ul { max-height: 52vh; overflow-y: auto; } }
+li { display: grid; grid-template-columns: 32px 1fr auto; gap: 2px 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--tarp-line); }
+li b { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #fff; color: var(--ink); font: 700 16px/1 var(--title); }
+li[data-status="rescue"] b { background: var(--victim); }
+li[data-status="recharge"] b { background: var(--base); }
+li[data-status="idle"] b { background: var(--idle); }
+meter { width: 64px; height: 12px; }
+li small { grid-column: 3; font-size: 13px; color: var(--on-tarp-soft); text-align: right; font-variant-numeric: tabular-nums; }
+
+.time { grid-area: time; }
+.now { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 0 0 6px; font-variant-numeric: tabular-nums; }
+.now b { font: 700 22px/1.2 var(--title); margin-right: 4px; }
+.now span { color: var(--on-tarp-soft); }
+.now b { color: #fff; }
+.now i { display: inline-block; margin-right: 8px; vertical-align: middle; }
+.now .dot { width: 11px; height: 11px; border-radius: 50%; background: var(--victim); }
+.now .dash { width: 18px; height: 2px; background: #fff; }
+#curve { display: block; width: 100%; height: 76px; cursor: pointer; touch-action: pan-y; }
+input[type="range"] { display: block; width: 100%; height: 28px; margin: 0; background: none; appearance: none; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 4px; background: var(--tarp-line); border-radius: 2px; }
+input[type="range"]::-moz-range-track { height: 4px; background: var(--tarp-line); border-radius: 2px; }
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: #fff; border: 0; }
+input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 0; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 8px; }
+button, select { min-height: 44px; padding: 0 16px; border-radius: 6px; border: 1.5px solid var(--on-tarp-soft); background: transparent; color: #fff; font: 600 16px/1 var(--text); cursor: pointer; }
+select option { color: var(--ink); background: #fff; }
+#play { min-width: 128px; background: #fff; border-color: #fff; color: var(--ink); }
+button:disabled { opacity: .45; cursor: default; }
+label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+label input { width: 20px; height: 20px; accent-color: var(--victim); }
+:focus-visible { outline: 3px solid var(--base); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1 id="title"></h1><p id="summary"></p></header>
+  <figure class="map" id="map">
+    <canvas id="canvas" role="img"></canvas>
+    <figcaption class="key">
+      <span><i class="unseen"></i>Sin explorar</span>
+      <span><i class="rubble"></i>Escombros</span>
+      <span><i class="victim"></i>Víctima</span>
+      <span><i class="saved"></i>Rescatada</span>
+      <span><i class="base"></i>Base</span>
+    </figcaption>
+  </figure>
+  <ul id="team" aria-label="Drones"></ul>
+  <section class="time" aria-label="Línea de tiempo">
+    <p class="now">
+      <span><b id="now-step"></b><span id="of-steps"></span></span>
+      <span><i class="dot"></i><b id="now-rescued"></b>rescatadas</span>
+      <span><i class="dash"></i><b id="now-seen"></b>del terreno accesible observado</span>
+    </p>
+    <svg id="curve" aria-hidden="true"></svg>
+    <input type="range" id="scrub" min="0" step="1" value="0" aria-label="Paso de la misión">
+    <div class="controls">
+      <button id="play">Reproducir</button>
+      <button id="back" aria-label="Paso anterior">Anterior</button>
+      <button id="next" aria-label="Paso siguiente">Siguiente</button>
+      <select id="speed" aria-label="Velocidad">
+        <option value="2">2 pasos/s</option><option value="4">4 pasos/s</option>
+        <option value="8">8 pasos/s</option><option value="16">16 pasos/s</option>
+      </select>
+      <label><input type="checkbox" id="truth">Mostrar lo que aún no han descubierto</label>
+    </div>
+  </section>
+</main>
+<script>
+{
+const mission = /*REPLAY_DATA*/null;
+const { width: W, height: H, frames } = mission;
+const last = frames.length - 1;
+const $ = id => document.getElementById(id);
+const canvas = $("canvas"), ctx = canvas.getContext("2d");
+const color = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+// --- Datos derivados: en qué paso ocurre cada cosa ---
+const seenAt = new Array(W * H).fill(Infinity), rescuedAt = new Map();
+frames.forEach((f, i) => {
+  f.seen.forEach(c => seenAt[c] = i);
+  f.rescued.forEach(c => rescuedAt.set(c, i));
+});
+const reachable = new Set(mission.reachable);
+let seenCount = 0;
+const coverage = frames.map(f => (seenCount += f.seen.filter(c => reachable.has(c)).length) / reachable.size);
+let rescuedCount = 0;
+const rescuedBy = frames.map(f => rescuedCount += f.rescued.length);
+
+const column = x => (x >= 26 ? column(Math.floor(x / 26) - 1) : "") + String.fromCharCode(65 + x % 26);
+const cellName = c => column(c % W) + (Math.floor(c / W) + 1);
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// --- Textos fijos ---
+const total = mission.victims.length, unreachable = mission.victims.filter(c => !reachable.has(c)).length;
+const drones = frames[0].drones.length;
+$("title").textContent = total
+  ? `${rescuedCount} de ${plural(total, "víctima rescatada", "víctimas rescatadas")} en ${plural(last, "paso", "pasos")}`
+  : `Mapa explorado en ${plural(last, "paso", "pasos")}`;
+const how = drones === 1 ? "Un solo dron recorre" : mission.strategy === "auction"
+  ? `${drones} drones se reparten las tareas por subasta en`
+  : `${drones} drones eligen su objetivo sin coordinarse en`;
+const left = unreachable
+  ? ` ${plural(unreachable, "víctima quedó", "víctimas quedaron")} fuera de su alcance, tras los escombros o más lejos de lo que permite la batería.`
+  : "";
+const ending = mission.outcome === "step_limit" ? " Se agotó el límite de pasos." : "";
+$("summary").textContent = `${how} un mapa de ${W}×${H} que no conocen de antemano.${left}${ending}`;
+$("of-steps").textContent = `de ${last} pasos`;
+canvas.setAttribute("aria-label", `Mapa de ${W} por ${H} celdas con ${drones} drones, víctimas y escombros`);
+
+const rows = frames[0].drones.map((_, i) => {
+  const li = document.createElement("li"), badge = document.createElement("b"), text = document.createElement("span");
+  badge.textContent = i + 1;
+  li.append(badge, text);
+  let meter, charge;
+  if (mission.battery) {
+    const box = document.createElement("small");
+    meter = document.createElement("meter"); charge = document.createElement("div");
+    Object.assign(meter, { max: mission.battery, low: mission.battery * .25 });
+    meter.setAttribute("aria-label", "Batería");
+    box.append(meter, charge); li.append(box);
+  }
+  $("team").append(li);
+  return { li, text, meter, charge };
+});
+
+function describe(d, step) {
+  if (step === 0) return "En la base, listo para salir";
+  const goal = d.route.length ? d.route[d.route.length - 1] : d.at;
+  if (d.status === "recharge") return "Vuelve a la base a recargar";
+  if (d.status === "rescue") return d.route.length ? `Va a por la víctima de ${cellName(goal)}` : `Rescata a la víctima de ${cellName(goal)}`;
+  if (d.status === "explore") return d.route.length ? `Explora hacia ${cellName(goal)}` : `Inspecciona ${cellName(goal)}`;
+  return `En espera en ${cellName(d.at)}`;
+}
+
+// --- Mapa ---
+let size = 20, margin = 22, palette = {};
+const center = c => [margin + (c % W + .5) * size, margin + (Math.floor(c / W) + .5) * size];
+
+function layout() {
+  const wide = matchMedia("(min-width: 900px)").matches;
+  const room = $("map").clientWidth, tall = wide ? Math.max(innerHeight - 330, 320) : innerHeight * .75;
+  size = Math.max(5, Math.floor(Math.min((room - margin * 2) / W, (tall - margin * 2) / H)));
+  const w = size * W + margin * 2, h = size * H + margin * 2, dpr = devicePixelRatio || 1;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  canvas.style.width = w + "px"; canvas.style.height = h + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (const n of ["tarp", "tarp-line", "on-tarp-soft", "ground", "ink", "rubble", "rubble-top", "victim", "base", "idle"]) palette[n] = color("--" + n);
+  drawCurve(); draw();
+}
+
+// Bloques de escombro irregulares pero estables: la forma depende solo de la celda.
+function rubble(c, alpha) {
+  const [cx, cy] = center(c);
+  let seed = c * 7919 + 13;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  rand();
+  ctx.globalAlpha = alpha;
+  for (let k = 0; k < 3; k++) {
+    const r = size * (.42 - k * .09), px = cx + (rand() - .5) * size * .28 * k, py = cy + (rand() - .5) * size * .28 * k;
+    const turn = rand() * 6.28, sides = 4 + Math.floor(rand() * 2);
+    ctx.beginPath();
+    for (let s = 0; s < sides; s++) {
+      const a = turn + s / sides * 6.28, q = r * (.85 + rand() * .3);
+      ctx.lineTo(px + Math.cos(a) * q, py + Math.sin(a) * q);
+    }
+    ctx.closePath();
+    ctx.fillStyle = k % 2 ? palette["rubble-top"] : palette.rubble;
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function circle(x, y, r, fill, stroke, line = 1.5) {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = line; ctx.stroke(); }
+}
+
+function victim(c, state) {
+  const [x, y] = center(c), r = size * .34;
+  if (state === "hidden") {
+    ctx.setLineDash([3, 3]); circle(x, y, r, null, palette.victim, 2); ctx.setLineDash([]);
+    return;
+  }
+  if (state === "rescued") {
+    circle(x, y, r, palette.ink);
+    ctx.beginPath();
+    ctx.moveTo(x - r * .45, y + r * .02); ctx.lineTo(x - r * .1, y + r * .38); ctx.lineTo(x + r * .5, y - r * .35);
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = Math.max(1.5, size * .07); ctx.lineCap = ctx.lineJoin = "round"; ctx.stroke();
+    return;
+  }
+  circle(x, y, r, palette.victim);
+  circle(x, y - r * .32, r * .27, "#fff");
+  ctx.beginPath(); ctx.arc(x, y + r * .62, r * .5, Math.PI, 0); ctx.closePath(); ctx.fillStyle = "#fff"; ctx.fill();
+}
+
+function drone(x, y, number, status) {
+  const r = Math.max(size * .27, 4), arm = r * 1.25;
+  ctx.strokeStyle = palette.ink; ctx.lineWidth = Math.max(1.5, size * .06);
+  ctx.beginPath();
+  for (const s of [1, -1]) { ctx.moveTo(x - arm, y - arm * s); ctx.lineTo(x + arm, y + arm * s); }
+  ctx.stroke();
+  for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) circle(x + dx * arm, y + dy * arm, r * .42, "rgba(255,255,255,.75)", palette.ink, 1.2);
+  circle(x, y, r, { rescue: palette.victim, recharge: palette.base, idle: palette.idle }[status] || "#fff", palette.ink);
+  if (size >= 16) {
+    ctx.fillStyle = palette.ink; ctx.font = `700 ${Math.round(r * 1.45)}px ${color("--title")}`;
+    ctx.fillText(number, x, y + r * .08);
+  }
+}
+
+// Reparte en círculo los drones que coinciden en una celda para que se vean todos.
+function placed(frame) {
+  return frame.drones.map((d, i) => {
+    const [x, y] = center(d.at), same = frame.drones.flatMap((o, j) => o.at === d.at ? [j] : []);
+    if (same.length < 2) return [x, y];
+    const a = same.indexOf(i) / same.length * 6.2832 - 2.4, spread = size * .3;
+    return [x + Math.cos(a) * spread, y + Math.sin(a) * spread];
+  });
+}
+
+let t = 0;
+function draw() {
+  const i = Math.min(Math.floor(t), last), f = t - i, ease = f * f * (3 - 2 * f), truth = $("truth").checked;
+  const frame = frames[i], next = frames[Math.min(i + 1, last)];
+  const w = size * W, h = size * H;
+  ctx.clearRect(0, 0, w + margin * 2, h + margin * 2);
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+
+  ctx.fillStyle = palette["on-tarp-soft"]; ctx.font = `500 12px ${color("--text")}`;
+  const every = Math.ceil(20 / size);
+  for (let x = 0; x < W; x += every) ctx.fillText(column(x), margin + (x + .5) * size, margin / 2);
+  for (let y = 0; y < H; y += every) ctx.fillText(y + 1, margin / 2, margin + (y + .5) * size);
+
+  // Terreno descubierto
+  ctx.fillStyle = palette.ground;
+  for (let c = 0; c < W * H; c++) {
+    const shown = clamp((t - seenAt[c]) * 2 + 1, 0, 1);
+    if (!shown) continue;
+    ctx.globalAlpha = shown;
+    ctx.fillRect(margin + c % W * size, margin + Math.floor(c / W) * size, size, size);
+  }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = palette["tarp-line"]; ctx.lineWidth = 1; ctx.globalAlpha = .55; ctx.beginPath();
+  for (let x = 0; x <= W; x++) { ctx.moveTo(margin + x * size + .5, margin); ctx.lineTo(margin + x * size + .5, margin + h); }
+  for (let y = 0; y <= H; y++) { ctx.moveTo(margin, margin + y * size + .5); ctx.lineTo(margin + w, margin + y * size + .5); }
+  ctx.stroke(); ctx.globalAlpha = 1;
+
+  for (const c of mission.obstacles) if (seenAt[c] <= t) rubble(c, 1); else if (truth) rubble(c, .4);
+
+  const from = placed(frame), to = placed(next);
+  const at = from.map(([x, y], k) => [x + (to[k][0] - x) * ease, y + (to[k][1] - y) * ease]);
+  ctx.lineCap = ctx.lineJoin = "round";
+  at.forEach(([x, y], k) => {
+    // Estela de los últimos movimientos
+    ctx.strokeStyle = palette.ink; ctx.lineWidth = Math.max(1.5, size * .08);
+    let [px, py] = [x, y];
+    for (let back = 0; back < 10 && i - back >= 0; back++) {
+      const [qx, qy] = center(frames[i - back].drones[k].at);
+      ctx.globalAlpha = .4 * (1 - back / 10);
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(qx, qy); ctx.stroke();
+      [px, py] = [qx, qy];
+    }
+    // Ruta pendiente
+    const plan = (f ? next : frame).drones[k];
+    if (plan.route.length) {
+      ctx.globalAlpha = .9; ctx.lineWidth = Math.max(1.5, size * .06); ctx.setLineDash([size * .16, size * .16]);
+      ctx.strokeStyle = plan.status === "rescue" ? palette.victim : palette.ink;
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (const c of f ? [plan.at, ...plan.route] : plan.route) ctx.lineTo(...center(c));
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    ctx.globalAlpha = 1;
+  });
+  const [bx, by] = center(mission.base);
+  circle(bx, by, size * .42, palette.base, palette.ink);
+  ctx.fillStyle = palette.ink; ctx.font = `700 ${Math.round(size * .5)}px ${color("--title")}`; ctx.fillText("H", bx, by + size * .03);
+
+  for (const c of mission.victims) {
+    if (rescuedAt.has(c) && rescuedAt.get(c) <= t) victim(c, "rescued");
+    else if (seenAt[c] <= t) victim(c, "found");
+    else if (truth) victim(c, "hidden");
+  }
+
+  at.forEach(([x, y], k) => drone(x, y, k + 1, (f ? next : frame).drones[k].status));
+}
+
+// --- Línea de tiempo: la curva comparte escala horizontal con el control deslizante ---
+const PAD = 10;
+function drawCurve() {
+  const svg = $("curve"), w = svg.clientWidth, h = svg.clientHeight;
+  const x = i => PAD + (last ? i / last : 0) * (w - PAD * 2), y = v => h - 12 - v * (h - 24);
+  const line = coverage.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.innerHTML = `<polygon points="${x(0)},${y(0)} ${line} ${x(last)},${y(0)}" fill="#fff" opacity=".14"/>
+    <polyline points="${line}" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+    ${[...rescuedAt.values()].map(i => `<circle cx="${x(i)}" cy="${y(coverage[i])}" r="5.5" fill="${palette.victim}" stroke="${palette.tarp}" stroke-width="2"/>`).join("")}
+    <line id="head" y1="0" y2="${h}" stroke="${palette.base}" stroke-width="2"/>`;
+  moveHead();
+}
+function moveHead() {
+  const head = $("head"), w = $("curve").clientWidth, x = PAD + (last ? t / last : 0) * (w - PAD * 2);
+  if (head) { head.setAttribute("x1", x); head.setAttribute("x2", x); }
+}
+
+let shownStep = -1;
+function update() {
+  draw(); moveHead();
+  const i = Math.min(Math.floor(t), last);
+  if (i === shownStep) return;
+  shownStep = i;
+  $("scrub").value = i;
+  $("scrub").setAttribute("aria-valuetext", `Paso ${i} de ${last}, ${rescuedBy[i]} de ${total} rescatadas`);
+  $("now-step").textContent = `Paso ${i}`;
+  $("now-rescued").textContent = `${rescuedBy[i]} de ${total}`;
+  $("now-seen").textContent = `${Math.round(coverage[i] * 100)} %`;
+  $("back").disabled = i === 0; $("next").disabled = i === last;
+  frames[i].drones.forEach((d, k) => {
+    const row = rows[k];
+    row.li.dataset.status = d.status;
+    row.text.textContent = describe(d, i);
+    if (row.meter) { row.meter.value = d.battery; row.charge.textContent = `${d.battery} de ${mission.battery}`; }
+  });
+}
+
+// --- Reproducción ---
+let playing = false, before = 0;
+function setPlaying(on) {
+  playing = on && last > 0;
+  if (playing && t >= last) t = 0;
+  $("play").textContent = playing ? "Pausar" : t >= last ? "Repetir" : "Reproducir";
+  if (playing) { before = performance.now(); requestAnimationFrame(tick); }
+}
+function tick(now) {
+  if (!playing) return;
+  t = Math.min(last, t + Math.max(0, now - before) / 1000 * $("speed").value);
+  before = now;
+  update();
+  if (t >= last) setPlaying(false); else requestAnimationFrame(tick);
+}
+function goTo(step) { t = clamp(step, 0, last); setPlaying(false); update(); }
+
+$("scrub").max = last;
+$("scrub").addEventListener("input", e => goTo(+e.target.value));
+$("play").addEventListener("click", () => setPlaying(!playing));
+$("back").addEventListener("click", () => goTo(Math.ceil(t) - 1));
+$("next").addEventListener("click", () => goTo(Math.floor(t) + 1));
+$("truth").addEventListener("change", draw);
+const seek = e => {
+  const box = $("curve").getBoundingClientRect();
+  goTo(Math.round((e.clientX - box.left - PAD) / (box.width - PAD * 2) * last));
+};
+$("curve").addEventListener("pointerdown", e => { $("curve").setPointerCapture(e.pointerId); seek(e); });
+$("curve").addEventListener("pointermove", e => { if (e.buttons) seek(e); });
+addEventListener("resize", layout);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", layout);
+if (document.fonts) document.fonts.ready.then(layout);
+
+// Velocidad inicial: que la misión completa dure en torno a 20 segundos.
+$("speed").value = [2, 4, 8, 16].find(s => last / s <= 20) || 16;
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (still) t = last;
+layout(); update();
+setPlaying(!still);
+}
+</script>
+</body>
+</html>
